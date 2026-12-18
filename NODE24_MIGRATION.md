@@ -288,3 +288,4 @@ Node 24.24.0 (LTS "Krypton", released 2026-12-07) is the newest Node 24 patch, a
 - `node:24.24.0-slim`, pulled by digest, reports `v24.24.0`.
 - Runtime changes from 24.22.1: OpenSSL 3.5.9 → 3.5.10, bundled undici 7.30.1 → 7.30.4 (patch-level, same major as the F-05 probe).
 - Bundled root-CA store: 118 → 118 roots, none added or removed. The §11 PGVector TLS finding (ISRG Root X1 chain) still applies.
+- **CI fix:** `extras/scripts/verifyPackageVersions.mjs` (run by the `check-package-versions` workflow, not part of the image) used `import … assert { type: 'json' }`. Node 22 removed import assertions (nodejs/node#52104), so the script failed with `SyntaxError: Unexpected identifier 'assert'` once CI moved to Node 24. It now uses import attributes (`with { type: 'json' }`) and passes on 24.24.0. No other file in the repo outside `node_modules` uses the old syntax.
