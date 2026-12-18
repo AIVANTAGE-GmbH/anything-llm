@@ -267,3 +267,25 @@ The Dockerfile change cherry-picked cleanly onto `master` (`a5bb8b9c`, 265 commi
 | MEDIUM (deployment-dependent) | All outbound TLS from Node: global `fetch`, provider SDKs, and `pg` for PGVector with `sslmode=require` (`server/utils/vectorDbProviders/pgvector/index.js:115`) | Node's bundled root store shrank from **150 roots (18.20.8) to 118 (24.22.1)**. 42 roots were removed, among them DigiCert Global Root CA, DigiCert High Assurance EV, Baltimore CyberTrust, GlobalSign Root CA, Comodo AAA Certificate Services, Go Daddy / Starfield Class 2, the Entrust roots, GTS Root R2, and the emSign / eMudhra roots. A server whose chain can *only* reach one of the removed roots fails verification on Node 24. With `pg` 8.11.5, `sslmode=require` maps to `ssl: {}`, which means full verification. | `tls.rootCertificates` diffed between the two images. Handshake test from both images, 2026-10-24: OpenAI, Anthropic, Google Generative Language, Mistral, Groq, OpenRouter, Together, Cohere, DeepSeek, AWS Bedrock (eu-central-1) and northflank.com / api.northflank.com all verify on 24.22.1. Google-fronted APIs chain via GTS Root R4, Northflank via ISRG Root X1. | None needed for those endpoints. For private endpoints, e.g. a managed Postgres addon, confirm the issuer, or supply the CA via `NODE_EXTRA_CA_CERTS`. | Verified. Our Northflank Postgres addon (`primary.anythingllm-v2-db--….addon.code.run:5432`) presents a Let's Encrypt **YR1** certificate. Its SAN `*.anythingllm-v2-db--rq7jmmv9zl9d.addon.code.run` matches the host. The chain YR1 → Root YR → ISRG Root X1 is the same one verified on 24.22.1 for northflank.com. `sslmode=require` keeps working. |
 
 The frontend build stage is now pinned to `node:24.22.1-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205` (multi-arch index digest).
+
+## 12. Bump to Node 24.24.0 (2026-12-18)
+
+Node 24.24.0 (LTS "Krypton", released 2026-12-07) is the newest Node 24 patch, and every Node version in the repo is now pinned to it:
+
+| Where | Before | After |
+|---|---|---|
+| `docker/Dockerfile` NodeSource package (arm64 + amd64 stages) | `nodejs=24.22.1-1nodesource1` | `nodejs=24.24.0-1nodesource1` |
+| `docker/Dockerfile` version guard | `v24.22.1` | `v24.24.0` |
+| `docker/Dockerfile` frontend stage | `node:24.22.1-slim@sha256:55fb5f5a…` | `node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8` (multi-arch index digest) |
+| `.nvmrc`, `server/.nvmrc`, `collector/.nvmrc`, `frontend/.nvmrc` | `v18.18.0` | `v24.24.0` |
+| CI `actions/setup-node` (run-tests, lint ×3, check-translations, check-package-versions) | `18` | `24.24.0` |
+| `engines.node` (root, server, collector) | `>=18` / `>=18.12.1` | `>=24.24.0` |
+
+`.devcontainer/` and `cloud-deployments/openshift/` are upstream community extras that we don't use or build, so they were left unchanged.
+
+**Checks:**
+- `24.24.0-1nodesource1` is in the NodeSource `node_24.x` index for `binary-amd64` and `binary-arm64`. It installs on `ubuntu:noble-20251013` for both architectures, and the `node -v` guard passes.
+- `node:24.24.0-slim`, pulled by digest, reports `v24.24.0`.
+- Runtime changes from 24.22.1: OpenSSL 3.5.9 → 3.5.10, bundled undici 7.30.1 → 7.30.4 (patch-level, same major as the F-05 probe).
+- Bundled root-CA store: 118 → 118 roots, none added or removed. The §11 PGVector TLS finding (ISRG Root X1 chain) still applies.
+- **CI fix:** `extras/scripts/verifyPackageVersions.mjs` (run by the `check-package-versions` workflow, not part of the image) used `import … assert { type: 'json' }`. Node 22 removed import assertions (nodejs/node#52104), so the script failed with `SyntaxError: Unexpected identifier 'assert'` once CI moved to Node 24. It now uses import attributes (`with { type: 'json' }`) and passes on 24.24.0. No other file in the repo outside `node_modules` uses the old syntax.
